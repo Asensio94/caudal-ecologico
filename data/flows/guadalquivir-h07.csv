@@ -81,8 +81,10 @@ date,q_mean,readings,expected,source,fetched_at
 2026-12-01,6.9450,24,24,saih-guadalquivir,2026-12-08T19:33Z
 2026-12-02,7.3786,24,24,saih-guadalquivir,2026-12-09T22:28Z
 2026-12-03,7.0210,24,24,saih-guadalquivir,2026-12-09T22:28Z
-2026-12-04,4.2780,24,24,saih-guadalquivir,2026-12-09T22:28Z
-2026-12-05,4.2663,24,24,saih-guadalquivir,2026-12-09T22:28Z
-2026-12-06,8.2048,24,24,saih-guadalquivir,2026-12-09T22:28Z
-2026-12-07,4.0930,24,24,saih-guadalquivir,2026-12-09T22:28Z
-2026-12-08,5.1295,24,24,saih-guadalquivir,2026-12-09T22:28Z
+2026-12-04,4.2780,24,24,saih-guadalquivir,2026-12-11T00:06Z
+2026-12-05,4.2663,24,24,saih-guadalquivir,2026-12-11T00:06Z
+2026-12-06,8.2048,24,24,saih-guadalquivir,2026-12-11T00:06Z
+2026-12-07,4.0930,24,24,saih-guadalquivir,2026-12-11T00:06Z
+2026-12-08,5.1295,24,24,saih-guadalquivir,2026-12-11T00:06Z
+2026-12-09,9.5867,24,24,saih-guadalquivir,2026-12-11T00:06Z
+2026-12-10,6.5607,24,24,saih-guadalquivir,2026-12-11T00:06Z
