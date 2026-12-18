@@ -101,6 +101,23 @@ su validador lo contaría como error. Sigue en `docs/2027.html` y `docs/masas-20
 (`signals.water_status`) está listo para cuando el hub lo acepte: una señal por masa que no está en
 buen estado o tiene una excepción, con `deadline` a `null`.
 
+### Conjunto evaluado
+
+`signals.json` solo lleva las estaciones con algún día bajo el mínimo: si una falta, no se sabe si
+el río iba bien o si la estación no se leyó. `docs/evaluated.json` lo distingue, según la propuesta
+`design/hito-0/conjunto-evaluado.md` de Terra Aperta, sin tocar `signals.json`:
+
+- Una unidad por estación comparada (104), con el mismo `id` que su señal, el periodo de 30 días
+  (`period`) y la regla con su margen (`rule`): días con media diaria < 0,95 × mínimo.
+- `evaluated`: `value` días bajo el mínimo de `of` días comparables (con media y con mínimo en vigor).
+  Un 0 es un cero medido, con `signal: null`.
+- `no_data`: ningún día comparable en el periodo (sin lecturas suficientes o sin mínimo en vigor).
+  Nunca se escribe como 0.
+- `excluded`: cada línea de `data/excluded.csv`, con su `reason`.
+- `territory`: código de la masa de agua del plan 2022–2027 (`es-ph-2022-2027`), completado al
+  código europeo cuando el plan lo abrevia (`18-33` → `ES080MSPF18-33`). En el Guadalquivir el plan
+  fija puntos, no masas, y va a `null`.
+
 ## Por qué puede faltar agua
 
 `python -m caudal.cli context` (una vez al mes, con `plan`) guarda en `data/context.csv` lo que los
@@ -183,7 +200,7 @@ python -m caudal.cli plan            # mínimos y estaciones desde el BOE, los S
 python -m caudal.cli context         # presiones, acuíferos y niveles piezométricos (AEMA y CHJ)
 python -m caudal.cli fetch --days 30 # medias diarias de los últimos 30 días
 python -m caudal.cli wfd             # estado, plazos y excepciones de todas las masas (AEMA y BOE)
-python -m caudal.cli page            # docs/index.html, docs/2027.html, masas-2027.json y signals.json
+python -m caudal.cli page            # docs/index.html, docs/2027.html, masas-2027.json, signals.json y evaluated.json
 python -m pytest -q
 ```
 
@@ -200,6 +217,21 @@ python -m pytest -q
 | `data/wfd/water_bodies.csv` | Cada masa de agua: código europeo, demarcación, categoría, estado, tramo de plazo, fecha de entrega y punto representativo |
 | `data/wfd/exemptions.csv` | Excepciones por masa y aspecto: artículo, motivo y presiones |
 | `data/wfd/objectives.csv` | Año y artículos del BOE por masa, con su referencia legal y enlace |
+
+## Ficheros publicados
+
+En `https://asensio94.github.io/caudal-ecologico/`, regenerados cada mañana:
+
+| Fichero | Contenido |
+|---|---|
+| `index.html` | Caudal de cada estación frente al mínimo, últimos 30 días |
+| `2027.html` y `masas-2027.json` | Estado de cada masa de agua y plazo para el buen estado |
+| `signals.json` | Estaciones con algún día bajo el mínimo, según `estado-iba/CONTRATO.md` |
+| `evaluated.json` | Todas las estaciones comparadas, con cero, sin datos o excluidas (ver «Conjunto evaluado») |
+
+Los datos derivados (medias diarias, comparaciones y estos ficheros) se publican con licencia
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es), como los de los proyectos hermanos:
+citando «Caudal ecológico (Asensio94)» y las fuentes de abajo.
 
 ## Fuentes y licencias
 
@@ -222,7 +254,7 @@ python -m pytest -q
   vía su API de datos abiertos.
 - Estado, excepciones y nombres de las masas: [WISE WFD](https://discodata.eea.europa.eu/), Agencia
   Europea de Medio Ambiente, CC BY 4.0 (Discodata y servicios de mapas WFD2022).
-- Código: MIT. Datos propios (medias diarias y comparaciones): CC BY 4.0.
+- Código: MIT. Datos derivados (medias diarias, comparaciones y ficheros publicados): CC BY 4.0.
 
 Forma parte de [Terra Aperta](https://asensio94.github.io/terra-aperta/), un conjunto de
 proyectos hermanos de datos abiertos sobre naturaleza:

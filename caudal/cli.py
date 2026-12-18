@@ -101,11 +101,17 @@ def context():
 
 @app.command()
 def page():
-    """Render docs/index.html, docs/2027.html (with masas-2027.json) and docs/signals.json."""
-    from . import countdown, signals, web
+    """Render docs/index.html, docs/2027.html (with masas-2027.json), signals.json and evaluated.json."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from . import countdown, evaluated, signals, web
     web.render()
     countdown.render()
-    signals.render()
+    # Both files from the same rows, so evaluated.json can never disagree with the signals.
+    rows, start = web.build_rows(datetime.now(ZoneInfo("Europe/Madrid")).date())
+    signals.write(rows)
+    evaluated.write(rows, start)
 
 
 if __name__ == "__main__":
