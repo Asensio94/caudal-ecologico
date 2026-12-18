@@ -61,3 +61,51 @@ def test_guadalquivir_hourly_xml_is_cut_to_the_local_day():
             return type("R", (), {"text": xml, "raise_for_status": lambda self: None})()
     (day,) = guadalquivir.fetch_range("A08_211_X", date(2026, 10, 12), date(2026, 10, 12), http=Http())
     assert day.readings == 23 and day.expected == 24 and abs(day.mean - 48 / 23) < 1e-9
+
+
+def test_jucar_access_gate_is_reported_not_parsed():
+    import pytest
+    from caudal.sources import jucar
+    gate = "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected.</body></html>"
+    with pytest.raises(jucar.AccessGated):
+        jucar.parse_gauges(gate)
+
+
+def test_a_basin_that_fails_keeps_its_previous_catalogue(tmp_path, monkeypatch):
+    import csv
+    from typer.testing import CliRunner
+    from caudal import cli, config, plan, store
+
+    stations, excluded = tmp_path / "stations.csv", tmp_path / "excluded.csv"
+    req_dir = tmp_path / "requirements"
+    req_dir.mkdir()
+    (req_dir / "jucar.csv").write_text("previous\n", encoding="utf-8")
+    with stations.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=plan.STATION_FIELDS)
+        w.writeheader()
+        w.writerow({k: "" for k in plan.STATION_FIELDS} | {"station_id": "jucar-08005", "basin": "jucar"})
+        w.writerow({k: "" for k in plan.STATION_FIELDS} | {"station_id": "cantabrico-1", "basin": "cantabrico"})
+    excluded.write_text('basin,reason\njucar,"old reason"\n', encoding="utf-8")
+    for mod in (config, store):
+        monkeypatch.setattr(mod, "STATIONS_FILE", stations, raising=False)
+    monkeypatch.setattr(config, "EXCLUDED_FILE", excluded)
+    monkeypatch.setattr(plan, "REQUIREMENTS_DIR", req_dir)
+
+    def gated():
+        raise RuntimeError("gate")
+    new_station = {k: "" for k in plan.STATION_FIELDS} | {"station_id": "cantabrico-2", "basin": "cantabrico"}
+    monkeypatch.setattr(plan, "fetch_block", lambda b: "")
+    monkeypatch.setattr(cli.jucar, "fetch_gauges", gated)
+    for name in ("build_guadiana", "build_cantabrico", "build_guadalquivir"):
+        monkeypatch.setattr(plan, name, lambda *a, **k: ([new_station], [], []))
+    for name in ("fetch_stations", "fetch_gauges", "fetch_catchments", "fetch_river_bodies"):
+        for src in (cli.guadiana, cli.cantabrico):
+            if hasattr(src, name):
+                monkeypatch.setattr(src, name, lambda *a, **k: None)
+
+    result = CliRunner().invoke(cli.app, ["plan"])
+    assert result.exit_code == 0, result.output
+    ids = [r["station_id"] for r in csv.DictReader(stations.open(encoding="utf-8"))]
+    assert "jucar-08005" in ids and "cantabrico-2" in ids and "cantabrico-1" not in ids
+    assert (req_dir / "jucar.csv").read_text(encoding="utf-8") == "previous\n"   # untouched
+    assert "old reason" in excluded.read_text(encoding="utf-8")
