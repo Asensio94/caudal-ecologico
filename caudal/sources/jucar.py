@@ -16,6 +16,19 @@ from . import DailyFlow, expected_readings, local_day_bounds_utc, session
 
 BASE = "https://saih.chj.es"
 STEP_MINUTES = 5
+# Since November 2026 the SAIH answers automated clients with an access gate (an F5
+# "Request Rejected" page, or a browser check at /verificar). It is not worked around:
+# it is reported as such, so the run keeps the last good catalogue instead of failing.
+GATE_MARKERS = ("Request Rejected", "/verificar", "Verificación de acceso")
+
+
+class AccessGated(RuntimeError):
+    """The SAIH served its access gate instead of the data."""
+
+
+def _check_gate(text: str) -> None:
+    if any(m in text[:2000] for m in GATE_MARKERS):
+        raise AccessGated("SAIH Júcar answers with an access gate for automated clients")
 VALID_STATES = {0, 128}
 
 
@@ -85,6 +98,7 @@ def parse_gauges(page: str) -> dict[str, Gauge]:
     EA nn is ROEA 08000+nn: the same number the plan's monitoring table cites, so the
     join needs no hand-made mapping. Reservoir outlets without an EA number are skipped.
     """
+    _check_gate(page)
     m = re.search(r"let aforos\s*=\s*(\[.*?\]);", page, re.S)
     if not m:
         raise ValueError("SAIH Júcar map page changed: no aforos array")

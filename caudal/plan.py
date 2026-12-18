@@ -532,6 +532,14 @@ def write_excluded(rows: list[tuple[str, str]]) -> None:
         w.writerows(rows)
 
 
+def load_excluded() -> list[tuple[str, str]]:
+    from .config import EXCLUDED_FILE
+    if not EXCLUDED_FILE.exists():
+        return []
+    with EXCLUDED_FILE.open(encoding="utf-8") as f:
+        return [(r["basin"], r["reason"]) for r in csv.DictReader(f)]
+
+
 def write_stations(rows: list[dict]) -> None:
     from .config import STATIONS_FILE
     with STATIONS_FILE.open("w", newline="", encoding="utf-8") as f:

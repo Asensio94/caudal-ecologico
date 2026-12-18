@@ -30,8 +30,17 @@ def build_plan():
         "guadalquivir": lambda: plan.build_guadalquivir(plan.fetch_block(plan.GUADALQUIVIR_BLOCK), guadalquivir.GAUGES),
     }
     all_stations, excluded = [], []
+    previous = store.load_stations()
+    previous_excluded = plan.load_excluded()
     for basin, build in builds.items():
-        stations, reqs, unread = build()
+        try:
+            stations, reqs, unread = build()
+        except Exception as e:   # one basin whose source is down keeps last month's catalogue
+            kept = [s for s in previous if s["basin"] == basin]
+            all_stations += kept
+            excluded += [(b, r) for b, r in previous_excluded if b == basin]
+            typer.echo(f"{basin}: {type(e).__name__} {e}; kept the previous {len(kept)} control points", err=True)
+            continue
         plan.write_requirements(basin, reqs)
         all_stations += stations
         excluded += [(basin, u) for u in unread]
