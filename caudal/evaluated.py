@@ -22,6 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import references
 from .compliance import Status
 from .config import DOCS_DIR, EXCLUDED_FILE, TOLERANCE
 from .signals import SOURCE
@@ -106,14 +107,18 @@ def load_excluded() -> list[tuple[str, str]]:
 
 
 def build(rows: list[dict], start: date, excluded: list[tuple[str, str]], known: set[str],
-          now: datetime | None = None) -> dict:
+          now: datetime | None = None, refs: dict[str, str] | None = None) -> dict:
     now = now or datetime.now(ZoneInfo("UTC"))
     end = max((r.day for row in rows for r in row["results"]), default=start)
     units = [station_unit(r, known) for r in sorted(rows, key=lambda r: r["station"]["station_id"])]
     units += [excluded_unit(b, reason, known) for b, reason in excluded]
     return {"source": SOURCE, "version": 1, "generated": now.strftime("%Y-%m-%dT%H:%MZ"),
             "kind": "river_flow", "period": {"start": start.isoformat(), "end": end.isoformat()},
-            "rule": RULE, "units": units}
+            "rule": RULE,
+            # Day and age of the minimums, water bodies and context these units were read
+            # against: a source that is down keeps the previous ones, and this says how old.
+            "references": references.summary(now.date(), refs),
+            "units": units}
 
 
 def write(rows: list[dict], start: date, now: datetime | None = None) -> Path:
