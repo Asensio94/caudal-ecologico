@@ -87,8 +87,12 @@ mínimo (una nota en cada fila), qué se deja fuera y por qué, los límites y l
    (solo o además viabilidad técnica o coste, o sin motivo), objetivos menos rigurosos o sin evaluar.
    Donde hay año del BOE, manda sobre el tramo de la AEMA.
 4. **Publicación.** `docs/2027.html` con el resumen por demarcación y un buscador sobre
-   `docs/masas-2027.json` (datos abiertos). `python -m caudal.cli wfd` se ejecuta el día 1 de cada mes,
-   con la relectura del plan.
+   `docs/masas-2027.json` (datos abiertos). `python -m caudal.cli refresh` relee el plan, las masas
+   y el contexto cuando cumplen 28 días, el día que arranque la ejecución (GitHub retrasa o se salta
+   las programadas: ninguna empezó el 1 de noviembre ni el 1 de diciembre de 2026). Va en un paso
+   aparte que no frena la publicación diaria; si una fuente cae, se quedan los ficheros anteriores con
+   su fecha en `data/references.json`, y `evaluated.json` publica la fecha y la antigüedad de cada
+   referencia. Sin mínimo vigente no hay conclusión: la estación sale «sin dato», nunca «cero».
 
 ### Señales para Estado de las IBA
 
