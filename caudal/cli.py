@@ -148,7 +148,7 @@ def context():
     try:
         typer.echo(f"{build(typer.echo)} rows")
         references.mark("context", date.today())
-    except Exception as e:   # the file is only written once every source answered
+    except Exception as e:   # any failed lookup: the file and its date in references.json stay
         typer.echo(f"context: {type(e).__name__} {e}; kept the previous context", err=True)
 
 

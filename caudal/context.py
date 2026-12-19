@@ -2,6 +2,11 @@
 
 One row per station and groundwater body under it (a station with none gets one row with
 the aquifer fields empty). The river fields repeat on every row of a station.
+
+The file is replaced only when every station's lookup answered. A valid answer may be empty
+(no river body reported at the gauge, no aquifer under it, no flow pressure): that is
+written as such. A lookup that raises is a failure, and a single failure keeps the whole
+previous file, so that a flaky service never silently drops a station's context.
 """
 from __future__ import annotations
 
@@ -27,15 +32,15 @@ class Context:
 def build(log=print) -> int:
     http = session()
     trends = chj_piezometry.trends(chj_piezometry.fetch(http))
-    rows, stations, failed = [], store.load_stations(), 0
+    rows, stations, failed = [], store.load_stations(), []
     for s in stations:
         lon, lat = float(s["lon"]), float(s["lat"])
         try:
             river = wise.river_body_at(lon, lat, s["water_body_code"], s["river"], http=http)
             aquifers = wise.aquifers_at(lon, lat, http=http)
-        except Exception as e:   # one failed lookup leaves that station without context
+        except Exception as e:   # a failure, not an empty answer: the previous file must stay
             log(f"{s['station_id']}: {type(e).__name__} {e}")
-            failed += 1
+            failed.append(s["station_id"])
             continue
         base = {"station_id": s["station_id"], "river_body_code": river.code if river else "",
                 "flow_pressures": ";".join(river.flow_pressures) if river else ""}
@@ -48,8 +53,8 @@ def build(log=print) -> int:
                          **({"level_trend_m_year": f"{t.slope_m_per_year:.3f}", "trend_piezometers": t.piezometers,
                              "trend_falling": t.falling, "trend_years": f"{t.first_year}-{t.last_year}"} if t else {})})
         log(f"{s['station_id']}: river body {base['river_body_code'] or '—'}, {len(aquifers)} aquifer(s)")
-    if stations and failed == len(stations):   # the service is down, not every station without context
-        raise RuntimeError(f"all {failed} lookups failed")
+    if failed:   # a partial file would lose those stations and still be dated today
+        raise RuntimeError(f"{len(failed)} of {len(stations)} lookups failed ({', '.join(failed)})")
     with CONTEXT_FILE.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()

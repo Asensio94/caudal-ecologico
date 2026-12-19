@@ -133,23 +133,91 @@ def test_a_wfd_source_that_fails_keeps_all_three_previous_files(tmp_path, monkey
         assert (tmp_path / name).read_text(encoding="utf-8") == "previous\n"
 
 
-def test_context_is_kept_when_every_lookup_fails(tmp_path, monkeypatch):
+CONTEXT_STATIONS = [{"station_id": sid, "lon": "0", "lat": "0", "water_body_code": "", "river": ""} for sid in ("a", "b")]
+CONTEXT_BEFORE = "station_id,river_body_code\r\na,ES1\r\nb,ES2\r\n"
+CONTEXT_DATE = "2026-11-01"
+
+
+def _context_run(tmp_path, monkeypatch, river_body_at, aquifers_at=lambda lon, lat, http=None: []):
+    """Run `cli context` over stations a and b with a previous file dated CONTEXT_DATE."""
+    import json
     from typer.testing import CliRunner
-    from caudal import cli, context
+    from caudal import cli, context, references
 
     previous = tmp_path / "context.csv"
-    previous.write_text("previous\n", encoding="utf-8")
+    previous.write_bytes(CONTEXT_BEFORE.encode())
+    refs = tmp_path / "references.json"
+    refs.write_text(json.dumps({"context": CONTEXT_DATE}), encoding="utf-8")
     monkeypatch.setattr(context, "CONTEXT_FILE", previous)
+    monkeypatch.setattr(references, "REFS_FILE", refs)
     monkeypatch.setattr(context.chj_piezometry, "fetch", lambda http: None)
     monkeypatch.setattr(context.chj_piezometry, "trends", lambda data: {})
-    monkeypatch.setattr(context.store, "load_stations",
-                        lambda: [{"station_id": "x", "lon": "0", "lat": "0", "water_body_code": "", "river": ""}])
-
-    def down(*a, **k):
-        raise RuntimeError("503")
-    monkeypatch.setattr(context.wise, "river_body_at", down)
-
+    monkeypatch.setattr(context.store, "load_stations", lambda: CONTEXT_STATIONS)
+    monkeypatch.setattr(context.wise, "river_body_at", river_body_at)
+    monkeypatch.setattr(context.wise, "aquifers_at", aquifers_at)
     result = CliRunner().invoke(cli.app, ["context"])
-    assert result.exit_code == 0
+    return result, previous, references.load().get("context")
+
+
+def _river_or_down(down):
+    from caudal.sources.wise import RiverBody
+
+    def river_body_at(lon, lat, code="", river="", http=None):
+        if river_body_at.calls in down:
+            river_body_at.calls += 1
+            raise RuntimeError("503 Service Unavailable")
+        river_body_at.calls += 1
+        return RiverBody("ES9", "RIVER", ("P3-1",))
+    river_body_at.calls = 0
+    return river_body_at
+
+
+def test_context_is_kept_when_one_lookup_fails(tmp_path, monkeypatch):
+    """a answers and b raises: writing only a would drop b and date the loss as a renewal."""
+    result, previous, day = _context_run(tmp_path, monkeypatch, _river_or_down({1}))
+    assert result.exit_code == 0, result.output
+    assert "1 of 2 lookups failed (b)" in result.output
     assert "kept the previous context" in result.output
-    assert previous.read_text(encoding="utf-8") == "previous\n"
+    assert previous.read_bytes() == CONTEXT_BEFORE.encode()
+    assert day == CONTEXT_DATE
+
+
+def test_context_is_kept_when_every_lookup_fails(tmp_path, monkeypatch):
+    result, previous, day = _context_run(tmp_path, monkeypatch, _river_or_down({0, 1}))
+    assert result.exit_code == 0, result.output
+    assert "2 of 2 lookups failed (a, b)" in result.output
+    assert "kept the previous context" in result.output
+    assert previous.read_bytes() == CONTEXT_BEFORE.encode()
+    assert day == CONTEXT_DATE
+
+
+def test_context_is_replaced_and_dated_today_once_every_lookup_answers(tmp_path, monkeypatch):
+    from datetime import date
+    from caudal import context
+
+    result, previous, day = _context_run(tmp_path, monkeypatch, _river_or_down(set()))
+    assert result.exit_code == 0, result.output
+    assert "kept the previous context" not in result.output
+    assert day == date.today().isoformat()
+    ctx = context.load()
+    assert sorted(ctx) == ["a", "b"]
+    assert ctx["b"].river_body_code == "ES9" and ctx["b"].flow_pressures == ("P3-1",)
+
+
+def test_an_empty_answer_is_context_not_a_failure(tmp_path, monkeypatch):
+    """No river body and no aquifer under a gauge is a valid answer: written, and dated."""
+    from datetime import date
+    from caudal import context
+    from caudal.sources.wise import Aquifer
+
+    def aquifers_at(lon, lat, http=None):
+        aquifers_at.calls += 1
+        return [Aquifer("ES080MSBT080-133", "REQUENA - UTIEL", "poor", True)] if aquifers_at.calls == 1 else []
+    aquifers_at.calls = 0
+    result, previous, day = _context_run(tmp_path, monkeypatch, lambda lon, lat, code="", river="", http=None: None,
+                                         aquifers_at)
+    assert result.exit_code == 0, result.output
+    assert day == date.today().isoformat()
+    ctx = context.load()
+    assert [a["aquifer_code"] for a in ctx["a"].aquifers] == ["ES080MSBT080-133"]
+    assert ctx["b"] == context.Context("", (), ())
