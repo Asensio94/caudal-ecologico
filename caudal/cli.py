@@ -55,19 +55,26 @@ def build_plan():
 def build_wfd():
     """Status and exemptions of every water body (EEA WISE) and deadlines from the BOE plans."""
     from . import objectives, wfd
-    http = sources.session()
-    bodies = wfd.build_bodies(wfd.sql(wfd.SURFACE_SQL, http), wfd.sql(wfd.GROUND_SQL, http), wfd.fetch_places(http))
-    exemptions = wfd.fetch_exemptions(http)
+    # Read everything before writing anything: a source that is down keeps last month's three files
+    # together, instead of new water bodies next to old objectives or a failed run.
+    try:
+        http = sources.session()
+        bodies = wfd.build_bodies(wfd.sql(wfd.SURFACE_SQL, http), wfd.sql(wfd.GROUND_SQL, http),
+                                  wfd.fetch_places(http))
+        exemptions = wfd.fetch_exemptions(http)
+        found = []
+        for block, read in objectives.READERS.items():
+            found += read(plan.fetch_block(block), block)
+        rows, unmatched = objectives.rows(found, {b["code"] for b in bodies})
+    except Exception as e:
+        typer.echo(f"wfd: {type(e).__name__} {e}; kept the previous water bodies, exemptions and objectives",
+                   err=True)
+        return
     wfd.write_csv("water_bodies.csv", wfd.WB_FIELDS, bodies)
     wfd.write_csv("exemptions.csv", wfd.EXEMPTION_FIELDS, exemptions)
+    wfd.write_csv("objectives.csv", objectives.OBJ_FIELDS, rows)
     typer.echo(f"{len(bodies)} water bodies, {len(exemptions)} exemption rows; "
                f"{sum(not b['lat'] for b in bodies)} without a point")
-    found = []
-    for block, read in objectives.READERS.items():
-        html = plan.fetch_block(block)
-        found += read(html, block)
-    rows, unmatched = objectives.rows(found, {b["code"] for b in bodies})
-    wfd.write_csv("objectives.csv", objectives.OBJ_FIELDS, rows)
     typer.echo(f"{len(rows)} plan objectives from the BOE; {len(unmatched)} plan codes match no reported body:")
     for u in unmatched:
         typer.echo(f"  - {u}")
@@ -105,7 +112,10 @@ def fetch(days: int = REFRESH_DAYS, until: str = "", station: str = "", pause: f
 def context():
     """Rebuild data/context.csv: river pressures and aquifer status (EEA) and level trends (CHJ)."""
     from .context import build
-    typer.echo(f"{build(typer.echo)} rows")
+    try:
+        typer.echo(f"{build(typer.echo)} rows")
+    except Exception as e:   # the file is only written once every source answered
+        typer.echo(f"context: {type(e).__name__} {e}; kept the previous context", err=True)
 
 
 @app.command()

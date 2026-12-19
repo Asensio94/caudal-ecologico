@@ -109,3 +109,47 @@ def test_a_basin_that_fails_keeps_its_previous_catalogue(tmp_path, monkeypatch):
     assert "jucar-08005" in ids and "cantabrico-2" in ids and "cantabrico-1" not in ids
     assert (req_dir / "jucar.csv").read_text(encoding="utf-8") == "previous\n"   # untouched
     assert "old reason" in excluded.read_text(encoding="utf-8")
+
+
+def test_a_wfd_source_that_fails_keeps_all_three_previous_files(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+    from caudal import cli, plan, wfd
+
+    for name in ("water_bodies.csv", "exemptions.csv", "objectives.csv"):
+        (tmp_path / name).write_text("previous\n", encoding="utf-8")
+    monkeypatch.setattr(wfd, "WFD_DIR", tmp_path)
+    monkeypatch.setattr(wfd, "sql", lambda q, http=None: [])
+    monkeypatch.setattr(wfd, "fetch_places", lambda http=None: {})
+    monkeypatch.setattr(wfd, "fetch_exemptions", lambda http=None: [])
+
+    def down(block):   # the BOE answers after the EEA already did: nothing may be half written
+        raise RuntimeError("503")
+    monkeypatch.setattr(plan, "fetch_block", down)
+
+    result = CliRunner().invoke(cli.app, ["wfd"])
+    assert result.exit_code == 0
+    assert "kept the previous" in result.output
+    for name in ("water_bodies.csv", "exemptions.csv", "objectives.csv"):
+        assert (tmp_path / name).read_text(encoding="utf-8") == "previous\n"
+
+
+def test_context_is_kept_when_every_lookup_fails(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+    from caudal import cli, context
+
+    previous = tmp_path / "context.csv"
+    previous.write_text("previous\n", encoding="utf-8")
+    monkeypatch.setattr(context, "CONTEXT_FILE", previous)
+    monkeypatch.setattr(context.chj_piezometry, "fetch", lambda http: None)
+    monkeypatch.setattr(context.chj_piezometry, "trends", lambda data: {})
+    monkeypatch.setattr(context.store, "load_stations",
+                        lambda: [{"station_id": "x", "lon": "0", "lat": "0", "water_body_code": "", "river": ""}])
+
+    def down(*a, **k):
+        raise RuntimeError("503")
+    monkeypatch.setattr(context.wise, "river_body_at", down)
+
+    result = CliRunner().invoke(cli.app, ["context"])
+    assert result.exit_code == 0
+    assert "kept the previous context" in result.output
+    assert previous.read_text(encoding="utf-8") == "previous\n"
