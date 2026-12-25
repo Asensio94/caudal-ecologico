@@ -98,9 +98,10 @@ date,q_mean,readings,expected,source,fetched_at
 2026-12-15,,0,288,saih-cantabrico,2026-12-22T15:00Z
 2026-12-16,,0,288,saih-cantabrico,2026-12-23T14:55Z
 2026-12-17,,0,288,saih-cantabrico,2026-12-24T14:51Z
-2026-12-18,,186,288,saih-cantabrico,2026-12-24T14:51Z
-2026-12-19,2.9241,288,288,saih-cantabrico,2026-12-24T14:51Z
-2026-12-20,,108,288,saih-cantabrico,2026-12-24T14:51Z
-2026-12-21,,75,288,saih-cantabrico,2026-12-24T14:51Z
-2026-12-22,,61,288,saih-cantabrico,2026-12-24T14:51Z
-2026-12-23,,153,288,saih-cantabrico,2026-12-24T14:51Z
+2026-12-18,,186,288,saih-cantabrico,2026-12-25T14:47Z
+2026-12-19,2.9241,288,288,saih-cantabrico,2026-12-25T14:47Z
+2026-12-20,,108,288,saih-cantabrico,2026-12-25T14:47Z
+2026-12-21,,75,288,saih-cantabrico,2026-12-25T14:47Z
+2026-12-22,,61,288,saih-cantabrico,2026-12-25T14:47Z
+2026-12-23,,153,288,saih-cantabrico,2026-12-25T14:47Z
+2026-12-24,25.0703,288,288,saih-cantabrico,2026-12-25T14:47Z
